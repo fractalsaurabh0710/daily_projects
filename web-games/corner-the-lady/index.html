@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Corner the Lady</title>
+<style>
+:root{--bg:#14110f;--fg:#efe7dc;--dim:#8d8176;--cold:#39305a;--hot:#1f1b19;--line:#2e2823;--accent:#e0a02a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);padding:28px 16px 40px;
+     font:15px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+     display:flex;flex-direction:column;align-items:center;gap:16px}
+h1{margin:0;font-size:16px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
+p{margin:0;max-width:56ch;text-align:center;color:var(--dim)}
+#board{display:grid;gap:2px;background:var(--line);padding:2px}
+.c{width:34px;height:34px;background:var(--hot);display:grid;place-items:center;font-size:18px;color:#5b5147}
+.c.cold{background:var(--cold)}
+.c.reach{cursor:pointer;box-shadow:inset 0 0 0 1px #645847}
+.c.reach:hover{background:#463a32}
+.c.cold.reach:hover{background:#4b3f77}
+.c.q{background:var(--accent);color:#14110f}
+#msg{color:var(--fg);min-height:1.6em;text-align:center}
+b{color:var(--accent);font-weight:600}
+</style>
+</head>
+<body>
+<h1>Corner the Lady</h1>
+<p>The queen moves left, down, or diagonally down-left, as far as you like.
+Whoever lands her on the corner wins. You start, and you start hot.</p>
+<div id="board"></div>
+<div id="msg"></div>
+<p id="proof"></p>
+<script>
+const N = 12;
+
+const moves = (x, y) => {
+  const out = [];
+  for (let i = 1; i <= x; i++) out.push([x - i, y]);
+  for (let i = 1; i <= y; i++) out.push([x, y - i]);
+  for (let i = 1; i <= Math.min(x, y); i++) out.push([x - i, y - i]);
+  return out;
+};
+
+// Retrograde analysis. A square is cold if every move out of it lands hot;
+// (0,0) has no moves, so it is cold vacuously -- whoever must move from there
+// has already lost the game.
+const cold = Array.from({length: N}, () => new Array(N).fill(false));
+for (let s = 0; s <= 2 * (N - 1); s++)
+  for (let x = 0; x < N; x++) {
+    const y = s - x;
+    if (y < 0 || y >= N) continue;
+    cold[x][y] = moves(x, y).every(([a, b]) => !cold[a][b]);
+  }
+
+// The closed form: the cold squares are the Beatty pairs of the golden ratio,
+// (floor(k*phi), floor(k*phi) + k) and its mirror. No search required.
+const phi = (1 + Math.sqrt(5)) / 2;
+const formula = new Set(["0,0"]);
+for (let k = 1; k < N; k++) {
+  const a = Math.floor(k * phi), b = a + k;
+  if (a < N && b < N) { formula.add(a + "," + b); formula.add(b + "," + a); }
+}
+let agree = 0, coldCount = 0;
+for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+  if (cold[x][y]) coldCount++;
+  if (cold[x][y] === formula.has(x + "," + y)) agree++;
+}
+
+const board = document.getElementById("board");
+const msg = document.getElementById("msg");
+board.style.gridTemplateColumns = "repeat(" + N + ",34px)";
+let qx = 0, qy = 0, over = false;
+
+const legal = (x, y) =>
+  !(x === qx && y === qy) && x <= qx && y <= qy &&
+  (x === qx || y === qy || qx - x === qy - y);
+
+function draw() {
+  board.innerHTML = "";
+  for (let y = N - 1; y >= 0; y--) for (let x = 0; x < N; x++) {
+    const d = document.createElement("div");
+    d.className = "c" + (cold[x][y] ? " cold" : "") + (x === qx && y === qy ? " q" : "");
+    d.textContent = x === qx && y === qy ? "♛" : (x === 0 && y === 0 ? "✧" : "");
+    if (!over && legal(x, y)) { d.className += " reach"; d.onclick = () => play(x, y); }
+    board.appendChild(d);
+  }
+}
+
+function finish(text) {
+  over = true;
+  msg.innerHTML = text + " Click the board to play again.";
+  draw();
+  board.onclick = start;
+}
+
+function play(x, y) {
+  qx = x; qy = y;
+  if (!qx && !qy) return finish("<b>You win.</b>");
+  const opts = moves(qx, qy), kill = opts.filter(([a, b]) => cold[a][b]);
+  [qx, qy] = kill.length ? kill[0] : opts[Math.floor(Math.random() * opts.length)];
+  if (!qx && !qy) return finish("<b>She's home, and you lost her.</b>");
+  msg.textContent = kill.length
+    ? "Handed you a cold square. Nothing you do keeps it cold."
+    : "No cold square to give -- you have me. Your move.";
+  draw();
+}
+
+function start() {
+  board.onclick = null;
+  do {
+    qx = 1 + Math.floor(Math.random() * (N - 1));
+    qy = 1 + Math.floor(Math.random() * (N - 1));
+  } while (cold[qx][qy]);
+  over = false;
+  msg.textContent = "Hot square: a winning move exists. Find the cold one.";
+  draw();
+}
+
+document.getElementById("proof").textContent =
+  "Searched every square of the " + N + "x" + N + " board: " + coldCount +
+  " cold squares, and the golden-ratio formula names all of them and nothing else (" +
+  agree + "/" + N * N + " squares agree).";
+start();
+</script>
+</body>
+</html>
