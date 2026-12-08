@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sim</title>
+<style>
+  :root { --bg:#12141a; --fg:#e8eaf0; --dim:#8b93a7; --you:#4da3ff; --ai:#ff5d5d; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; flex-direction:column; align-items:center;
+         justify-content:center; gap:14px; padding:24px; background:var(--bg); color:var(--fg);
+         font:16px/1.5 ui-sans-serif, system-ui, sans-serif; }
+  h1 { margin:0; font-size:20px; font-weight:600; letter-spacing:.02em; }
+  p.rule { margin:0; max-width:34rem; text-align:center; font-size:14px; color:var(--dim); }
+  #status { min-height:1.6em; font-weight:600; }
+  svg { width:min(92vw,420px); height:auto; touch-action:manipulation; }
+  .hit { stroke:transparent; stroke-width:18; cursor:pointer; }
+  .wire { stroke:#2b303c; stroke-width:3; stroke-linecap:round; transition:stroke .15s; }
+  .hit:hover + .wire.free { stroke:#49536b; }
+  .wire.p0 { stroke:var(--you); }
+  .wire.p1 { stroke:var(--ai); }
+  .wire.doom { stroke-width:6; filter:drop-shadow(0 0 7px currentColor); }
+  circle.v { fill:#1d212b; stroke:#3a4152; stroke-width:2; }
+  button { padding:8px 16px; font:inherit; color:var(--fg); background:#232838;
+           border:1px solid #394054; border-radius:8px; cursor:pointer; }
+  button:hover { background:#2c3245; }
+</style>
+</head>
+<body>
+<h1>Sim</h1>
+<p class="rule">Claim edges in turn. Close a triangle in
+<b style="color:var(--you)">your</b> colour and you lose. A draw is impossible:
+R(3,3)&nbsp;=&nbsp;6 means <em>someone</em> must close one by move 15.</p>
+<svg id="board" viewBox="0 0 400 400" aria-label="Sim board"></svg>
+<div id="status">Your move.</div>
+<button id="again">New game</button>
+<script src="sim.js"></script>
+<script>
+const G = SIM.K6, NS = 'http://www.w3.org/2000/svg';
+const board = document.getElementById('board');
+const statusEl = document.getElementById('status');
+let state, over, wires;
+
+const pos = i => {
+  const a = (-90 + i * 60) * Math.PI / 180;
+  return [200 + 150 * Math.cos(a), 200 + 150 * Math.sin(a)];
+};
+
+function draw() {
+  board.textContent = '';
+  wires = G.edges.map(([a, b], e) => {
+    const [x1, y1] = pos(a), [x2, y2] = pos(b);
+    const hit = document.createElementNS(NS, 'line');
+    const wire = document.createElementNS(NS, 'line');
+    for (const el of [hit, wire]) {
+      el.setAttribute('x1', x1); el.setAttribute('y1', y1);
+      el.setAttribute('x2', x2); el.setAttribute('y2', y2);
+    }
+    hit.setAttribute('class', 'hit');
+    wire.setAttribute('class', 'wire free');
+    hit.addEventListener('click', () => play(e));
+    board.append(hit, wire);
+    return wire;
+  });
+  for (let i = 0; i < G.n; i++) {
+    const [x, y] = pos(i), c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 9);
+    c.setAttribute('class', 'v');
+    board.append(c);
+  }
+}
+
+function commit(e, p) {
+  const lost = SIM.losing(G, state, e, p);
+  state[e] = p;
+  wires[e].setAttribute('class', 'wire p' + p);
+  if (!lost) return false;
+  over = true;
+  const tri = G.trisAt[e].find(t => t.every(x => state[x] === p));
+  for (const x of tri) wires[x].classList.add('doom');
+  statusEl.textContent = p === 0 ? 'That closes a blue triangle — you lose.'
+                                 : 'Red closed a triangle — you win.';
+  return true;
+}
+
+function play(e) {
+  if (over || state[e] >= 0) return;
+  if (commit(e, 0)) return;
+  statusEl.textContent = 'Red is thinking…';
+  setTimeout(() => {
+    const m = SIM.aiMove(G, state, 1);
+    if (m === null) { over = true; statusEl.textContent = 'Board full.'; return; }
+    if (!commit(m, 1)) statusEl.textContent = 'Your move.';
+  }, 260);
+}
+
+function reset() {
+  state = SIM.newState(G);
+  over = false;
+  draw();
+  statusEl.textContent = 'Your move.';
+}
+
+document.getElementById('again').addEventListener('click', reset);
+reset();
+</script>
+</body>
+</html>
